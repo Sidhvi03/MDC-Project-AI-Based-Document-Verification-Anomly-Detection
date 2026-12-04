@@ -1,0 +1,192 @@
+{% extends 'base.html' %}
+{% from '_decision_display.html' import decision_key, decision_title %}
+{% block content %}
+{% set titles = {
+    'duplicate': 'Duplicate Invoice',
+    'modified': 'Modified / Suspicious',
+    'unique': 'Unique Invoice',
+    'not_checkable': 'Duplicate Check Inconclusive',
+    'possible_duplicate': 'Possible Duplicate'
+} %}
+{% set marks = {'match': ['ok', '✓ Match'], 'similar': ['warn', '≈ Similar'], 'mismatch': ['bad', '✗ Different'], 'missing': ['na', '– not available']} %}
+
+<section class="hero">
+  <div><small>VERIFICATION RESULT</small><h2>{{ record.status }}</h2><p>{{ record.file_name }}</p></div>
+  <div>
+    <a class="button secondary" href="{{ url_for('report', record_id=record.id) }}" target="_blank">Printable report</a>
+    <a class="button secondary" href="{{ url_for('upload') }}">Verify another</a>
+  </div>
+</section>
+
+{% if dup and dup.label %}
+{% set display_key = decision_key(dup) %}
+<section class="decision {{ display_key }}">
+  <div>
+    <small>DECISION</small>
+    <h2>{{ decision_title(display_key) }}</h2>
+    <p>{{ dup.reason }}</p>
+  </div>
+  {% if dup.confidence is defined and dup.confidence is not none %}
+  <div class="conf"><strong>{{ (dup.confidence * 100)|round|int }}%</strong><span>model confidence</span></div>
+  {% elif dup.score is defined and dup.score is not none %}
+  <div class="conf"><strong>{{ '%.2f'|format(dup.score) }}</strong><span>similarity score</span></div>
+  {% endif %}
+</section>
+{% endif %}
+
+{% if dup and dup.comparison %}
+<section class="panel">
+  <h3>Why this decision: field by field</h3>
+  <div class="probs">
+    {% for c, name in [('U', 'Unique'), ('D', 'Duplicate'), ('M', 'Modified')] %}<span>{{ name }} {{ (dup.probabilities[c] * 100)|round|int }}%</span>{% endfor %}
+  </div>
+  <div class="table-wrap">
+    <table class="cmp">
+      <thead><tr><th>Field</th><th>This invoice</th><th>Matched invoice #{{ dup.best_id }}</th><th>Similarity</th><th>Result</th></tr></thead>
+      <tbody>
+        {% for row in dup.comparison %}
+        <tr>
+          <td>{{ row.field }}</td><td>{{ row.current }}</td><td>{{ row.matched }}</td>
+          <td>{{ '%.2f'|format(row.similarity) if row.similarity is not none else '—' }}</td>
+          <td class="{{ marks[row.status][0] }}">{{ marks[row.status][1] }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="hint">
+    {% if dup.conflicting_fields %}Conflicting: {{ dup.conflicting_fields|join(', ') }}. {% endif %}
+    {% if dup.matched_fields %}Matching: {{ dup.matched_fields|join(', ') }}. {% endif %}
+    Weighted similarity of the plan, for reference: {{ '%.2f'|format(dup.score) if dup.score is not none else 'n/a' }}.
+    Model: {{ dup.model.name or 'trained model' }}. A flag is a review signal, not proof of fraud.
+    {% if dup.compared is defined %}Compared with {{ dup.compared }} earlier invoice(s){% if dup.skipped %}; {{ dup.skipped }} skipped (too few readable fields){% endif %}.{% endif %}
+    {% if dup.best_id %}<a href="{{ url_for('result', record_id=dup.best_id) }}">Open invoice #{{ dup.best_id }}</a>{% endif %}
+  </p>
+</section>
+{% elif dup and dup.score is not none and dup.components %}
+<section class="panel">
+  <h3>Duplicate analysis (rule-based)</h3>
+  <p class="hint">Similarity score <strong>{{ '%.2f'|format(dup.score) }}</strong> &rarr; <strong>{{ dup.label|replace('_', ' ')|capitalize }}</strong>. {{ dup.reason }}
+    {% set mid = dup.match_id or dup.best_id %}{% if mid %}<a href="{{ url_for('result', record_id=mid) }}">Open invoice #{{ mid }}</a>{% endif %}</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Feature</th><th>This invoice</th><th>Earlier invoice</th><th>Similarity</th><th>Weight</th><th>Contribution</th></tr></thead>
+    <tbody>{% for key, c in dup.components.items() %}
+      <tr><td>{{ key }}: {{ c.name }}</td><td>{{ c.new if c.new is not none and c.new != '' else '—' }}</td><td>{{ c.old if c.old is not none and c.old != '' else '—' }}</td>
+        <td>{{ ('%.2f'|format(c.similarity)) if c.used else 'not compared' }}</td><td>{{ '%.2f'|format(c.weight) }}</td><td>{{ ('%.3f'|format(c.contribution)) if c.used else '—' }}</td></tr>
+    {% endfor %}</tbody></table></div>
+</section>
+{% endif %}
+
+{% if dup and dup.match_id %}
+<section class="panel">
+  <h3>The two invoices</h3>
+  <div class="compare-images">
+    <figure><figcaption>This invoice ({{ record.file_name }})</figcaption><img src="{{ url_for('image', record_id=record.id) }}" alt="current invoice"></figure>
+    <figure><figcaption>Matched invoice #{{ dup.match_id }}</figcaption><img src="{{ url_for('image', record_id=dup.match_id) }}" alt="matched invoice"></figure>
+  </div>
+</section>
+{% endif %}
+
+<section class="panel"><h3>Extracted fields</h3><div class="fields">
+  {% for label, key in [('Invoice number', 'invoice_no'), ('Invoice date', 'invoice_date'), ('Seller', 'seller'), ('Client', 'client'), ('Tax ID (OCR only)', 'tax_id'), ('Total', 'total')] %}
+  <div class="field"><span>{{ label }}</span><strong>{{ record[key] if record[key] is not none and record[key] != '' else 'Not extracted' }}</strong></div>
+  {% endfor %}
+</div></section>
+
+<section class="panel"><h3>Image quality &amp; preprocessing</h3>
+  {% if quality %}<div class="fields">
+    <div class="field"><span>Sharpness</span><strong>{{ quality.metrics.blur }}</strong></div>
+    <div class="field"><span>Contrast</span><strong>{{ quality.metrics.contrast }}</strong></div>
+    <div class="field"><span>Noise</span><strong>{{ quality.metrics.noise }}</strong></div>
+    <div class="field"><span>Skew (degrees)</span><strong>{{ quality.metrics.skew_deg }}</strong></div>
+    <div class="field"><span>Corrections applied</span><strong>{{ quality.applied|join(', ') if quality.applied else 'None needed' }}</strong></div>
+  </div>{% else %}<p class="hint">Not available for this record.</p>{% endif %}
+</section>
+
+<section class="panel"><h3>OCR confidence</h3>
+  {% if ocr %}
+  {% if ocr.fallback_recovered is defined
+      and ocr.fallback_recovered %}
+
+  <div style="padding:12px;
+              margin-bottom:12px;
+              background:#e8f5ec;
+              color:#166534;
+              border-radius:8px;">
+
+      <strong>Selective OCR fallback successful</strong>
+
+      <p>
+          The invoice number was recovered using
+          Tesseract PSM 3 after primary OCR using
+          PSM 6 could not extract it.
+      </p>
+
+      {% set recovered = ocr.fields.get('invoice_no') %}
+
+      {% if recovered %}
+          <p>
+              Recovered field confidence:
+              <strong>{{ recovered.conf }}%</strong>
+          </p>
+      {% endif %}
+
+  </div>
+
+  {% endif %}
+  <p class="hint">Average word confidence: <strong>{{ ocr.mean_conf }}%</strong> over {{ ocr.words }} words. Each field below shows how sure Tesseract was about the words it was read from.</p>
+  <div class="fields">
+    {% for label, key in [('Invoice number', 'invoice_no'), ('Invoice date', 'invoice_date'), ('Seller', 'seller'), ('Client', 'client'), ('Tax ID', 'tax_id'), ('Net amount', 'net_total'), ('Tax amount', 'tax_amount'), ('Total', 'total')] %}
+    {% set e = ocr.fields.get(key) %}
+    <div class="field"><span>{{ label }}</span><strong>{{ (e.conf ~ '%') if e else 'n/a' }}</strong></div>
+    {% endfor %}
+  </div>
+  {% else %}<p class="hint">Not available for this record.</p>{% endif %}
+</section>
+
+<section class="panel"><h3>Invoice fingerprint</h3>
+  {% if fingerprint %}<div class="fields">
+    <div class="field"><span>I: invoice number</span><strong>{{ fingerprint.I or 'n/a' }}</strong></div>
+    <div class="field"><span>V: seller (normalized)</span><strong>{{ fingerprint.V or 'n/a' }}</strong></div>
+    <div class="field"><span>D: date</span><strong>{{ fingerprint.D or 'n/a' }}</strong></div>
+    <div class="field"><span>A: amount</span><strong>{{ fingerprint.A if fingerprint.A is not none else 'n/a' }}</strong></div>
+    <div class="field"><span>T: tax</span><strong>{{ fingerprint.T if fingerprint.T is defined and fingerprint.T is not none else 'n/a' }}</strong></div>
+    <div class="field"><span>P: page hash (pHash)</span><strong>{{ fingerprint.P[:16] ~ '...' if fingerprint.P else 'n/a' }}</strong></div>
+    <div class="field"><span>Fingerprint ID</span><strong>{{ fingerprint.id[:16] ~ '...' if fingerprint.id else 'incomplete' }}</strong></div>
+  </div>{% else %}<p class="hint">Not available for this record.</p>{% endif %}
+</section>
+
+<section class="panel"><h3>Reasons and checks</h3>
+  <ul>{% for reason in reasons %}<li>{{ reason }}</li>{% endfor %}</ul>
+  <p class="hint">Duplicate check: {{ record.duplicate_status or 'not available' }} · Anomaly: {{ record.anomaly_status or 'not available' }}</p>
+</section>
+
+
+<details class="panel">
+
+    <summary>OCR text (debug)</summary>
+
+    {% if ocr and ocr.fallback_recovered %}
+
+    <p class="hint">
+        This record contains primary OCR output
+        followed by selective fallback OCR output
+        using PSM 3. Scroll inside the text area
+        to inspect the complete output.
+    </p>
+
+    {% else %}
+
+    <p class="hint">
+        Raw OCR output before field extraction.
+        Scroll inside the text area to inspect
+        the complete output.
+    </p>
+
+    {% endif %}
+
+    <pre>{{ record.ocr_text }}</pre>
+
+</details>
+
+{% endblock %}

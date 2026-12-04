@@ -1,0 +1,91 @@
+
+{% extends 'base.html' %}
+{% from '_decision_display.html' import decision_title %}
+{% block content %}
+<section class="hero">
+  <div>
+    <h2>Verification overview</h2>
+    <p>Review extracted fields, duplicate signals, validation issues, and anomaly flags.</p>
+  </div>
+  <a class="button" href="{{ url_for('upload') }}">+ Verify invoice</a>
+</section>
+
+<section class="stats">
+  <div class="stat"><span>Total processed</span><strong>{{ counts.total }}</strong></div>
+  <div class="stat"><span>Valid</span><strong>{{ counts.valid }}</strong></div>
+  <div class="stat"><span>Needs review</span><strong>{{ counts.review }}</strong></div>
+  <div class="stat"><span>Suspicious / duplicate</span><strong>{{ counts.flagged }}</strong></div>
+</section>
+
+<section class="panel">
+  <h2>Verification distribution</h2>
+  {% if counts.total %}
+  <div class="distribution" aria-label="Verification status distribution">
+    {% for key in ['valid','review','flagged','other'] %}
+    {% if counts[key] %}<div class="segment {{ key }}" style="flex: {{ counts[key] }}" title="{{ key }}: {{ counts[key] }}"></div>{% endif %}
+    {% endfor %}
+  </div>
+  <p class="hint">Valid: {{ counts.valid }} · Needs review: {{ counts.review }} · Flagged: {{ counts.flagged }}{% if counts.other %} · Other: {{ counts.other }}{% endif %}</p>
+  {% else %}<p>No records yet.</p>{% endif %}
+</section>
+<section class="panel">
+  <h2>Verification history</h2>
+  <form method="get" class="filters">
+    <label>Search<input name="q" value="{{ q }}" placeholder="Filename, invoice no. or seller"></label>
+    <label>Status<select name="status"><option value="">All statuses</option>{% for v in ['VALID','NEEDS REVIEW','SUSPICIOUS','POSSIBLE DUPLICATE'] %}<option value="{{ v }}" {% if status == v %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
+    <label>Decision<select name="decision"><option value="">All decisions</option>{% for v in ['first_invoice','unique','duplicate','modified','not_checkable','possible_duplicate'] %}<option value="{{ v }}" {% if decision == v %}selected{% endif %}>{{ decision_title(v) }}</option>{% endfor %}</select></label>
+    <button>Apply</button><a href="{{ url_for('dashboard') }}">Reset</a>
+  </form>
+  <p class="hint">Showing {{ records|length }} of {{ counts.total }} stored invoices.</p>
+  {% if records %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>File</th>
+          <th>Invoice no.</th>
+          <th>Seller</th>
+          <th>Total</th>
+          <th>Fingerprint</th>
+          <th>Decision</th>
+          <th>Status</th>
+          <th>Why</th>
+          <th>When</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in records %}
+        <tr>
+          <td><a href="{{ url_for('result', record_id=r.id) }}">{{ r.file_name }}</a></td>
+          <td>{{ r.invoice_no or '—' }}</td>
+          <td>{{ r.seller or '—' }}</td>
+          <td>{{ r.total if r.total is not none else r.total_raw or '—' }}</td>
+          <td>{% if r.fp_id %}<code title="{{ r.fp_id }}">{{ r.fp_id[:8] }}</code>{% else %}<span class="muted">incomplete</span>{% endif %}</td>
+          <td><span class="pill {{ r.decision_label }}">{{ decision_title(r.decision_label) }}</span></td>
+          <td><span class="pill {{ r.status|lower|replace(' ','-') }}">{{ r.status }}</span></td>
+          <td>
+            {% if r.status == 'VALID' %}
+            <span class="muted">No configured flag recorded</span>
+            {% else %}
+            <details class="why">
+              <summary>{{ r.reasons_list|length }} reason{{ 's' if r.reasons_list|length > 1 }}</summary>
+              <ul>
+                {% for reason in r.reasons_list %}
+                <li>{{ reason }}</li>
+                {% endfor %}
+              </ul>
+              <a href="{{ url_for('result', record_id=r.id) }}">Open full result</a>
+            </details>
+            {% endif %}
+          </td>
+          <td>{{ r.created_at }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p>No invoices match the current filters.</p>
+  {% endif %}
+</section>
+{% endblock %}

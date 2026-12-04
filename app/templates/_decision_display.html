@@ -1,0 +1,41 @@
+
+{% macro decision_key(dup) -%}
+
+    {%- if dup.label == 'unique'
+          and dup.compared is defined
+          and dup.compared == 0
+          and dup.skipped is defined
+          and dup.skipped == 0 -%}
+
+        first_invoice
+
+    {%- elif dup.label == 'unique'
+          and dup.compared is defined
+          and dup.compared == 0 -%}
+
+        not_checkable
+
+    {%- else -%}
+
+        {{ dup.label }}
+
+    {%- endif -%}
+
+{%- endmacro %}
+
+
+{% macro decision_title(key) -%}
+
+    {%- set titles = {
+        'first_invoice': 'First Invoice — No History',
+        'unique': 'Unique Invoice',
+        'duplicate': 'Duplicate Invoice',
+        'modified': 'Modified / Suspicious',
+        'not_checkable': 'Duplicate Check Inconclusive',
+        'possible_duplicate': 'Possible Duplicate',
+        'possible duplicate': 'Possible Duplicate'
+    } -%}
+
+    {{- titles.get(key, 'Decision unavailable') -}}
+
+{%- endmacro %}

@@ -1,0 +1,32 @@
+{% extends 'base.html' %}
+{% block content %}
+<section class="hero">
+  <div><small>AUDIT LOG</small><h2>Verification activity</h2><p>Recorded processing, rejection and duplicate events.</p></div>
+  <a class="button secondary" href="{{ url_for('audit_csv', q=q, action=action, status=status) }}">Download filtered CSV</a>
+</section>
+<section class="panel">
+  <form method="get" class="filters">
+    <label>Search<input name="q" value="{{ q }}" placeholder="File, record ID or details"></label>
+    <label>Action<select name="action"><option value="">All actions</option>{% for v in actions %}<option value="{{ v }}" {% if action == v %}selected{% endif %}>{{ v|replace('_',' ') }}</option>{% endfor %}</select></label>
+    <label>Status<select name="status"><option value="">All statuses</option>{% for v in statuses %}<option value="{{ v }}" {% if status == v %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
+    <button>Apply</button><a href="{{ url_for('audit') }}">Reset</a>
+  </form>
+  <p class="hint">Showing {{ logs|length }} of {{ total }} recent events (latest 5,000 maximum). Times are UTC. Status on exact-file events refers to the original record.</p>
+  {% if logs %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>ID</th><th>Time</th><th>Action</th><th>File</th><th>Record</th><th>Decision</th><th>Score</th><th>Status</th><th>Details</th></tr></thead>
+    <tbody>
+      {% for e in logs %}
+      <tr>
+        <td>{{ e.id }}</td><td>{{ e.created_at }}</td><td>{{ e.action|replace('_', ' ') }}</td><td>{{ e.file_name or '—' }}</td>
+        <td>{% if e.record_id %}<a href="{{ url_for('result', record_id=e.record_id) }}">#{{ e.record_id }}</a>{% else %}—{% endif %}</td>
+        <td>{{ e.decision_text }}</td>
+        <td>{{ '%.2f'|format(e.score) if e.score is not none else '—' }}</td>
+        <td>{{ e.status or '—' }}</td><td class="audit-details">{{ e.details_text }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}<p>No events match the current filters.</p>{% endif %}
+</section>
+{% endblock %}

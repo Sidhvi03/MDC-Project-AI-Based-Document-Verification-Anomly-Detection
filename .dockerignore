@@ -1,0 +1,67 @@
+
+venv/
+.venv/
+
+
+.git/
+.gitignore
+
+
+__pycache__/
+**/__pycache__/
+*.py[cod]
+**/*.py[cod]
+
+# Credentials
+.env
+.env.*
+!.env.example
+
+# Local databases
+*.db
+**/*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+
+results/
+tests/
+
+
+data/reference/images/
+data/uploads/
+data/converted/
+data/preprocessed/
+data/synthetic*/
+data/features*/
+data/external_test/
+data/audit/
+
+
+model_artifacts/rf_5f/
+model_artifacts/rf_6f/
+model_artifacts_test/
+
+
+backup_*/
+*.zip
+*.bak
+
+
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+# Local research datasets and annotations
+data/processed/
+data/reference/annotations/*
+!data/reference/annotations/.gitkeep
+
+# Local demonstration files
+demo_testing/
+
+# Outdated project inventory
+project_file_list.txt

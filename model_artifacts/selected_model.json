@@ -1,0 +1,13 @@
+{
+  "id": "M2t",
+  "name": "Random Forest (+tax)",
+  "features": [
+    "I",
+    "V",
+    "D",
+    "A",
+    "P",
+    "T"
+  ],
+  "reason": "highest cross-validation macro-F1 on the train pairs (0.9985); models within 0.002 of the best were ranked by simplicity"
+}

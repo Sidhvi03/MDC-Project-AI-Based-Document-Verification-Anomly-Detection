@@ -1,0 +1,416 @@
+
+<!doctype html>
+<html lang="en">
+
+<head>
+
+<meta charset="utf-8">
+
+<title>Verification report #{{ record.id }}</title>
+
+<style>
+
+body {
+    font-family: Arial, Helvetica, sans-serif;
+    color: #1d2939;
+    max-width: 900px;
+    margin: 24px auto;
+    padding: 0 16px;
+    line-height: 1.45;
+}
+
+h1 {
+    font-size: 22px;
+    margin: 0;
+}
+
+h2 {
+    font-size: 16px;
+    margin: 22px 0 8px;
+    border-bottom: 1px solid #d0d5dd;
+    padding-bottom: 4px;
+}
+
+table {
+    border-collapse: collapse;
+    width: 100%;
+    font-size: 13px;
+}
+
+th, td {
+    border: 1px solid #d0d5dd;
+    padding: 6px 8px;
+    text-align: left;
+}
+
+th {
+    background: #f2f4f7;
+}
+
+.box {
+    border: 2px solid #98a2b3;
+    border-radius: 10px;
+    padding: 12px 16px;
+    margin: 14px 0;
+}
+
+.box.unique {
+    border-color: #2e9e5b;
+}
+
+.box.duplicate {
+    border-color: #d92d20;
+}
+
+.box.modified,
+.box.not_checkable,
+.box.possible_duplicate {
+    border-color: #f2a100;
+}
+
+.box.first_invoice {
+    border-color: #2563eb;
+}
+
+.fallback {
+    background: #e8f5ec;
+    border: 1px solid #b6e3c8;
+    border-radius: 8px;
+    padding: 12px;
+    margin: 14px 0;
+    color: #166534;
+}
+
+.imgs {
+    display: flex;
+    gap: 12px;
+}
+
+.imgs figure {
+    margin: 0;
+    flex: 1;
+}
+
+.imgs img {
+    width: 100%;
+    border: 1px solid #d0d5dd;
+}
+
+.imgs figcaption {
+    font-size: 12px;
+    color: #667085;
+}
+
+.ok {
+    color: #187344;
+}
+
+.bad {
+    color: #a32d2d;
+}
+
+.warn {
+    color: #8c5c00;
+}
+
+small {
+    color: #667085;
+}
+
+button {
+    padding: 8px 14px;
+    margin: 8px 0;
+}
+
+@media print {
+    button {
+        display: none;
+    }
+
+    .box, .fallback, tr {
+        break-inside: avoid;
+    }
+}
+
+</style>
+
+</head>
+
+<body>
+
+{% from '_decision_display.html'
+   import decision_key, decision_title %}
+
+<button onclick="window.print()">
+    Print / save as PDF
+</button>
+
+<h1>Invoice verification report</h1>
+
+<small>
+    Record #{{ record.id }}
+    · {{ record.file_name }}
+    · processed {{ record.created_at }}
+</small>
+
+
+{% if dup and dup.label %}
+
+{% set display_key = decision_key(dup) %}
+
+<div class="box {{ display_key }}">
+
+    <strong>
+        Decision: {{ decision_title(display_key) }}
+    </strong>
+
+    {% if dup.confidence is defined
+          and dup.confidence is not none %}
+
+        (model confidence
+        {{ (dup.confidence * 100)|round|int }}%)
+
+    {% elif dup.score is defined
+            and dup.score is not none %}
+
+        (similarity score
+        {{ '%.2f'|format(dup.score) }})
+
+    {% endif %}
+
+    <br>
+
+    {{ dup.reason }}
+
+    {% if dup.compared is defined %}
+
+    <p>
+        <small>
+            Compared: {{ dup.compared }}
+            {% if dup.skipped is defined %}
+            · Skipped: {{ dup.skipped }}
+            {% endif %}
+        </small>
+    </p>
+
+    {% endif %}
+
+</div>
+
+{% endif %}
+
+
+<p>
+    <strong>Overall status:</strong>
+    {{ record.status }}
+</p>
+
+
+<h2>Reasons and checks</h2>
+
+<ul>
+    {% for r in reasons %}
+    <li>{{ r }}</li>
+    {% endfor %}
+</ul>
+
+
+<h2>Extracted fields</h2>
+
+<table>
+
+<tr>
+    <th>Field</th>
+    <th>Value</th>
+
+    {% if ocr %}
+    <th>OCR confidence</th>
+    {% endif %}
+</tr>
+
+{% for label, key, ck in [
+    ('Invoice number', 'invoice_no', 'invoice_no'),
+    ('Invoice date', 'invoice_date', 'invoice_date'),
+    ('Seller', 'seller', 'seller'),
+    ('Client', 'client', 'client'),
+    ('Tax ID (OCR only)', 'tax_id', 'tax_id'),
+    ('Total', 'total', 'total')
+] %}
+
+<tr>
+
+    <td>{{ label }}</td>
+
+    <td>
+        {{ record[key]
+           if record[key] is not none
+           and record[key] != ''
+           else 'Not extracted' }}
+    </td>
+
+    {% if ocr %}
+
+    {% set e = ocr.fields.get(ck) %}
+
+    <td>{{ (e.conf ~ '%') if e else 'n/a' }}</td>
+
+    {% endif %}
+
+</tr>
+
+{% endfor %}
+
+</table>
+
+
+{% if ocr and ocr.fallback_recovered %}
+
+<div class="fallback">
+
+    <strong>Selective OCR fallback successful</strong>
+
+    <p>
+        The invoice number was recovered using
+        Tesseract PSM 3 after primary OCR using
+        PSM 6 could not extract it.
+    </p>
+
+    {% set recovered = ocr.fields.get('invoice_no') %}
+
+    {% if recovered %}
+
+    <p>
+        Recovered field confidence:
+        <strong>{{ recovered.conf }}%</strong>
+    </p>
+
+    {% endif %}
+
+</div>
+
+{% endif %}
+
+
+{% if ocr %}
+
+<p>
+    <small>
+        Average primary OCR word confidence:
+        {{ ocr.mean_conf }}% over {{ ocr.words }} words.
+        OCR confidence is not independently measured
+        extraction accuracy.
+    </small>
+</p>
+
+{% endif %}
+
+
+{% if dup and dup.comparison %}
+
+<h2>Comparison with invoice #{{ dup.best_id }}</h2>
+
+<table>
+
+<tr>
+    <th>Field</th>
+    <th>This invoice</th>
+    <th>Matched invoice</th>
+    <th>Similarity</th>
+    <th>Result</th>
+</tr>
+
+{% for row in dup.comparison %}
+
+<tr>
+
+    <td>{{ row.field }}</td>
+    <td>{{ row.current }}</td>
+    <td>{{ row.matched }}</td>
+
+    <td>
+        {{ '%.2f'|format(row.similarity)
+           if row.similarity is not none
+           else '—' }}
+    </td>
+
+    <td class="{{ {
+        'match': 'ok',
+        'similar': 'warn',
+        'mismatch': 'bad',
+        'missing': ''
+    }[row.status] }}">
+
+        {{ {
+            'match': 'Match',
+            'similar': 'Similar',
+            'mismatch': 'Different',
+            'missing': 'n/a'
+        }[row.status] }}
+
+    </td>
+
+</tr>
+
+{% endfor %}
+
+</table>
+
+<p>
+    <small>
+        Probabilities:
+        Unique {{ (dup.probabilities.U * 100)|round|int }}%
+        · Duplicate {{ (dup.probabilities.D * 100)|round|int }}%
+        · Modified {{ (dup.probabilities.M * 100)|round|int }}%.
+
+        Model: {{ dup.model.name or 'trained model' }}.
+    </small>
+</p>
+
+{% endif %}
+
+
+{% if dup and dup.match_id %}
+
+<h2>The two invoices</h2>
+
+<div class="imgs">
+
+    <figure>
+
+        <img src="{{ url_for(
+            'image', record_id=record.id
+        ) }}" alt="Current invoice">
+
+        <figcaption>This invoice</figcaption>
+
+    </figure>
+
+    <figure>
+
+        <img src="{{ url_for(
+            'image', record_id=dup.match_id
+        ) }}" alt="Matched invoice">
+
+        <figcaption>
+            Matched invoice #{{ dup.match_id }}
+        </figcaption>
+
+    </figure>
+
+</div>
+
+{% endif %}
+
+
+<p>
+    <small>
+        Academic research prototype.
+        Verification is based on available extracted
+        information and configured checks.
+        A flag is a review signal for a human,
+        not proof of fraud.
+    </small>
+</p>
+
+</body>
+</html>

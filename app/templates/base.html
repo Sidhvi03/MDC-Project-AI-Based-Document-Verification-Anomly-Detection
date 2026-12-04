@@ -1,0 +1,92 @@
+
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1">
+
+    <title>AI Document Verification</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+
+<body>
+
+<header>
+
+    <div>
+        <small>ACADEMIC PROTOTYPE</small>
+        <h1>AI Document Verification</h1>
+    </div>
+
+    {% if session.get('authenticated') %}
+
+    <nav>
+
+        <a href="{{ url_for('dashboard') }}" {% if request.endpoint == 'dashboard' %}aria-current="page"{% endif %}>
+            Dashboard
+        </a>
+
+        <a href="{{ url_for('upload') }}" {% if request.endpoint == 'upload' %}aria-current="page"{% endif %}>
+            Verify invoice
+        </a>
+
+        <a href="{{ url_for('audit') }}" {% if request.endpoint == 'audit' %}aria-current="page"{% endif %}>
+            Audit log
+        </a>
+
+        <form method="post"
+              action="{{ url_for('logout') }}"
+              class="logout-form">
+
+            <input type="hidden"
+                   name="_csrf_token"
+                   value="{{ csrf_token() }}">
+
+            <button type="submit" class="logout-button">
+                Logout
+            </button>
+
+        </form>
+
+    </nav>
+
+    {% endif %}
+
+</header>
+
+<main>
+
+    {% with messages = get_flashed_messages() %}
+
+        {% if messages %}
+
+            <div class="flash">
+
+                {% for m in messages %}
+                    <div>{{ m }}</div>
+                {% endfor %}
+
+            </div>
+
+        {% endif %}
+
+    {% endwith %}
+
+    {% block content %}
+    {% endblock %}
+
+</main>
+
+<footer>
+    Research prototype · Flags require human review;
+    they are not proof of fraud.
+</footer>
+
+</body>
+
+</html>
