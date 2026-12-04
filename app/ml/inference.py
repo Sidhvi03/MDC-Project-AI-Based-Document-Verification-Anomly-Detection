@@ -160,14 +160,50 @@ class MlEngine:
             }
         frame = pd.DataFrame([{k: feats[i].get(k) for k in self.features} for i in usable], columns=self.features)
         proba = self._probabilities(frame)
-        related = proba[:, 1] + proba[:, 2]                                         # P(duplicate) + P(modified)
-        local = int(np.argmax(related))
+        
+        related = proba[:, 1] + proba[:, 2]
+
+        # Prefer a model-predicted duplicate when all five
+        # readable content fields agree with the earlier record.
+        def strong_duplicate(j):
+            f = feats[usable[j]]
+            predicted = LABELS[int(np.argmax(proba[j]))]
+
+            return (
+                predicted == "D"
+                and f.get("I_exact") == 1.0
+                and f.get("V") is not None
+                and f["V"] >= 0.999
+                and f.get("D_exact") == 1.0
+                and f.get("A_exact") == 1.0
+                and f.get("T_exact") == 1.0
+            )
+
+        # Rank strong duplicate matches first.
+        # Otherwise retain the original relatedness criterion.
+        def match_rank(j):
+            return (
+                int(strong_duplicate(j)),
+                float(related[j]),
+                float(np.max(proba[j])),
+                _weighted_score(feats[usable[j]]) or 0.0
+            )
+
+        ranked = sorted(
+            range(len(usable)),
+            key=match_rank,
+            reverse=True
+        )
+
+        local = ranked[0]
         best = usable[local]
         p = proba[local]
         decision = LABELS[int(np.argmax(p))]
+
         record, fp, f = history[best], old_fps[best], feats[best]
         table = explain(new_fields, new_fp, record, fp, f)
-        order = np.argsort(-related)[:3]
+        order = ranked[:3]
+
         matched = [r["field"] for r in table if r["status"] in ("match", "similar") and r["key"] != "P"]
         conflicting = [r["field"] for r in table if r["status"] == "mismatch" and r["key"] != "P"]
         confidence = float(p[LABELS.index(decision)])
