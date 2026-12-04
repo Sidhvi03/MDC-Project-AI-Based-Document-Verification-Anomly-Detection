@@ -123,19 +123,28 @@ class CoreTests(unittest.TestCase):
         )
         self.assertNotEqual(result["status"], "DUPLICATE")
 
+    
     def test_anomaly_abstains_without_history(self):
         from unittest.mock import patch
         from app.modules import anomaly_detection
 
         anomaly_detection._cache.clear()
+        self.addCleanup(anomaly_detection._cache.clear)
+
         with patch(
+            "app.modules.anomaly_detection._load_saved_model",
+            return_value=None,
+        ), patch(
             "app.modules.anomaly_detection.load_reference_pairs",
             return_value=[],
         ):
-            result = score_anomaly({"total": 100, "tax_amount": 9.09})
-        anomaly_detection._cache.clear()
+            result = score_anomaly({
+                "total": 100,
+                "tax_amount": 9.09
+            })
 
         self.assertEqual(result["status"], "NOT_SCORED")
+
 
     def test_normal_invoice_is_not_flagged(self):
         result = score_anomaly({"total": 232.95, "tax_amount": 21.18})

@@ -6,6 +6,30 @@ An AI-assisted invoice verification system designed to identify duplicate invoic
 
 The system combines Optical Character Recognition (OCR), image preprocessing, document fingerprinting, machine learning, rule-based validation, and anomaly detection within a Flask-based web application.
 
+## Live Deployment
+
+**Live Application:** https://ai-document-verification-vve6.onrender.com
+
+The application is deployed on Render using Docker and Gunicorn, with automatic deployment through GitHub.
+
+### Access Information
+
+- The application uses password-protected, single-admin authentication.
+- Authorized users require administrator-provided login credentials.
+- Public self-registration is not currently supported.
+- The free hosting instance may take 50 seconds or more to respond after inactivity.
+- Uploaded documents and SQLite verification history may be lost after an instance restart or redeployment.
+
+### Final Testing Status
+
+- Automated regression tests: **201/201 passed**
+- Live functionality checks: **15/15 completed**
+- Duplicate detection, modified invoice detection, anomaly scoring, OCR fallback, authentication, audit logging, CSV export and printable reports have been functionally verified.
+
+### Research Disclaimer
+
+This application is an academic research prototype. Verification flags are indicators requiring human review and are not definitive proof of fraud or document authenticity. Performance on synthetic evaluation data does not guarantee equivalent performance on real-world invoices.
+
 ## Key Features
 
 - Secure administrator authentication
